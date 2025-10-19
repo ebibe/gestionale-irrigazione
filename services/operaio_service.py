@@ -18,24 +18,24 @@ class DuplicateWarning(Exception):
 
 class OperaioService:
 
-    @staticmethod
-    def normalizza_testo(testo: str) -> str:
+    def __init__(self, db: Session):
+        self.db = db
+
+    def normalizza_testo(self, testo: str) -> str:
         """Converte il testo in maiuscolo per standardizzazione"""
         return testo.strip().upper() if testo else ""
 
-    @staticmethod
-    def cerca_duplicati(db: Session, nome: str, cognome: str, exclude_id: Optional[int] = None) -> List[Operaio]:
+    def cerca_duplicati(self, nome: str, cognome: str, exclude_id: Optional[int] = None) -> List[Operaio]:
         """Cerca operai con stesso nome e cognome (case-insensitive)"""
-        query = db.query(Operaio).filter(
-            func.upper(Operaio.nome) == OperaioService.normalizza_testo(nome),
-            func.upper(Operaio.cognome) == OperaioService.normalizza_testo(cognome)
+        query = self.db.query(Operaio).filter(
+            func.upper(Operaio.nome) == self.normalizza_testo(nome),
+            func.upper(Operaio.cognome) == self.normalizza_testo(cognome)
         )
         if exclude_id:
             query = query.filter(Operaio.id != exclude_id)
         return query.all()
 
-    @staticmethod
-    def crea_operaio(db: Session, nome: str, cognome: str, telefono: str = None,
+    def crea_operaio(self, nome: str, cognome: str, telefono: str = None,
                      note: str = None, force: bool = False) -> Operaio:
         """
         Crea un nuovo operaio
@@ -49,7 +49,7 @@ class OperaioService:
 
         # Controlla duplicati
         if not force:
-            duplicati = OperaioService.cerca_duplicati(db, nome, cognome)
+            duplicati = self.cerca_duplicati(nome, cognome)
             if duplicati:
                 raise DuplicateWarning(
                     f"Esiste già un operaio con nome '{nome}' e cognome '{cognome}'. Vuoi crearlo comunque?",
@@ -58,25 +58,24 @@ class OperaioService:
 
         # Normalizza nome e cognome in maiuscolo
         operaio = Operaio(
-            nome=OperaioService.normalizza_testo(nome),
-            cognome=OperaioService.normalizza_testo(cognome),
+            nome=self.normalizza_testo(nome),
+            cognome=self.normalizza_testo(cognome),
             telefono=telefono,
             note=note
         )
-        db.add(operaio)
-        db.commit()
-        db.refresh(operaio)
+        self.db.add(operaio)
+        self.db.commit()
+        self.db.refresh(operaio)
         return operaio
 
-    @staticmethod
-    def aggiorna_operaio(db: Session, operaio_id: int, nome: str = None, cognome: str = None,
+    def aggiorna_operaio(self, operaio_id: int, nome: str = None, cognome: str = None,
                         telefono: str = None, note: str = None, force: bool = False) -> Operaio:
         """
         Aggiorna un operaio esistente
         Args:
             force: Se True, ignora l'avviso di duplicato e aggiorna comunque
         """
-        operaio = db.query(Operaio).filter(Operaio.id == operaio_id).first()
+        operaio = self.db.query(Operaio).filter(Operaio.id == operaio_id).first()
         if not operaio:
             raise ValueError(f"Operaio con ID {operaio_id} non trovato")
 
@@ -84,7 +83,7 @@ class OperaioService:
         if (nome or cognome) and not force:
             nuovo_nome = nome if nome else operaio.nome
             nuovo_cognome = cognome if cognome else operaio.cognome
-            duplicati = OperaioService.cerca_duplicati(db, nuovo_nome, nuovo_cognome, exclude_id=operaio_id)
+            duplicati = self.cerca_duplicati(nuovo_nome, nuovo_cognome, exclude_id=operaio_id)
             if duplicati:
                 raise DuplicateWarning(
                     f"Esiste già un operaio con nome '{nuovo_nome}' e cognome '{nuovo_cognome}'. Vuoi aggiornarlo comunque?",
@@ -92,48 +91,43 @@ class OperaioService:
                 )
 
         if nome is not None:
-            operaio.nome = OperaioService.normalizza_testo(nome)
+            operaio.nome = self.normalizza_testo(nome)
         if cognome is not None:
-            operaio.cognome = OperaioService.normalizza_testo(cognome)
+            operaio.cognome = self.normalizza_testo(cognome)
         if telefono is not None:
             operaio.telefono = telefono
         if note is not None:
             operaio.note = note
 
-        db.commit()
-        db.refresh(operaio)
+        self.db.commit()
+        self.db.refresh(operaio)
         return operaio
 
-    @staticmethod
-    def elimina_operaio(db: Session, operaio_id: int) -> bool:
+    def elimina_operaio(self, operaio_id: int) -> bool:
         """Elimina un operaio"""
-        operaio = db.query(Operaio).filter(Operaio.id == operaio_id).first()
+        operaio = self.db.query(Operaio).filter(Operaio.id == operaio_id).first()
         if not operaio:
             raise ValueError(f"Operaio con ID {operaio_id} non trovato")
 
-        db.delete(operaio)
-        db.commit()
+        self.db.delete(operaio)
+        self.db.commit()
         return True
 
-    @staticmethod
-    def get_operaio(db: Session, operaio_id: int) -> Optional[Operaio]:
+    def get_operaio(self, operaio_id: int) -> Optional[Operaio]:
         """Recupera un operaio per ID"""
-        return db.query(Operaio).filter(Operaio.id == operaio_id).first()
+        return self.db.query(Operaio).filter(Operaio.id == operaio_id).first()
 
-    @staticmethod
-    def get_tutti_operai(db: Session) -> List[Operaio]:
+    def get_tutti_operai(self) -> List[Operaio]:
         """Recupera tutti gli operai"""
-        return db.query(Operaio).all()
+        return self.db.query(Operaio).all()
 
-    @staticmethod
-    def cerca_operai(db: Session, query: str) -> List[Operaio]:
+    def cerca_operai(self, query: str) -> List[Operaio]:
         """
         Cerca operai per nome, cognome o telefono (case-insensitive)
         """
         search_term = f"%{query.upper()}%"
-        return db.query(Operaio).filter(
+        return self.db.query(Operaio).filter(
             (func.upper(Operaio.nome).like(search_term)) |
             (func.upper(Operaio.cognome).like(search_term)) |
             (func.upper(Operaio.telefono).like(search_term))
         ).all()
-

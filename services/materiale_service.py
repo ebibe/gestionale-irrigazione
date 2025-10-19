@@ -10,23 +10,23 @@ from typing import List, Optional
 
 class MaterialeService:
 
-    @staticmethod
-    def normalizza_testo(testo: str) -> str:
+    def __init__(self, db: Session):
+        self.db = db
+
+    def normalizza_testo(self, testo: str) -> str:
         """Converte il testo in maiuscolo per standardizzazione"""
         return testo.strip().upper() if testo else ""
 
-    @staticmethod
-    def esiste_materiale(db: Session, nome: str, exclude_id: Optional[int] = None) -> bool:
+    def esiste_materiale(self, nome: str, exclude_id: Optional[int] = None) -> bool:
         """Verifica se esiste già un materiale con lo stesso nome (case-insensitive)"""
-        query = db.query(Materiale).filter(
-            func.upper(Materiale.nome) == MaterialeService.normalizza_testo(nome)
+        query = self.db.query(Materiale).filter(
+            func.upper(Materiale.nome) == self.normalizza_testo(nome)
         )
         if exclude_id:
             query = query.filter(Materiale.id != exclude_id)
         return query.first() is not None
 
-    @staticmethod
-    def crea_materiale(db: Session, nome: str, prezzo_unitario: float = 0.0,
+    def crea_materiale(self, nome: str, prezzo_unitario: float = 0.0,
                       descrizione: str = None) -> Materiale:
         """
         Crea un nuovo materiale
@@ -37,82 +37,76 @@ class MaterialeService:
             raise ValueError("Il nome del materiale è obbligatorio")
 
         # Controlla se esiste già (case-insensitive)
-        if MaterialeService.esiste_materiale(db, nome):
+        if self.esiste_materiale(nome):
             raise ValueError(f"Esiste già un materiale con nome '{nome}' (i nomi sono case-insensitive)")
 
         # Normalizza nome in maiuscolo
         materiale = Materiale(
-            nome=MaterialeService.normalizza_testo(nome),
+            nome=self.normalizza_testo(nome),
             prezzo_unitario=prezzo_unitario if prezzo_unitario is not None else 0.0,
             descrizione=descrizione
         )
-        db.add(materiale)
-        db.commit()
-        db.refresh(materiale)
+        self.db.add(materiale)
+        self.db.commit()
+        self.db.refresh(materiale)
         return materiale
 
-    @staticmethod
-    def aggiorna_materiale(db: Session, materiale_id: int, nome: str = None,
+    def aggiorna_materiale(self, materiale_id: int, nome: str = None,
                           prezzo_unitario: float = None, descrizione: str = None) -> Materiale:
         """
         Aggiorna un materiale esistente
         Raises:
             ValueError: Se il nuovo nome esiste già per un altro materiale
         """
-        materiale = db.query(Materiale).filter(Materiale.id == materiale_id).first()
+        materiale = self.db.query(Materiale).filter(Materiale.id == materiale_id).first()
         if not materiale:
             raise ValueError(f"Materiale con ID {materiale_id} non trovato")
 
         # Se cambia il nome, controlla unicità
-        if nome is not None and MaterialeService.normalizza_testo(nome) != materiale.nome:
-            if MaterialeService.esiste_materiale(db, nome, exclude_id=materiale_id):
+        if nome is not None and self.normalizza_testo(nome) != materiale.nome:
+            if self.esiste_materiale(nome, exclude_id=materiale_id):
                 raise ValueError(f"Esiste già un materiale con nome '{nome}' (i nomi sono case-insensitive)")
-            materiale.nome = MaterialeService.normalizza_testo(nome)
+            materiale.nome = self.normalizza_testo(nome)
 
         if prezzo_unitario is not None:
             materiale.prezzo_unitario = prezzo_unitario
         if descrizione is not None:
             materiale.descrizione = descrizione
 
-        db.commit()
-        db.refresh(materiale)
+        self.db.commit()
+        self.db.refresh(materiale)
         return materiale
 
-    @staticmethod
-    def elimina_materiale(db: Session, materiale_id: int) -> bool:
+    def elimina_materiale(self, materiale_id: int) -> bool:
         """Elimina un materiale"""
-        materiale = db.query(Materiale).filter(Materiale.id == materiale_id).first()
+        materiale = self.db.query(Materiale).filter(Materiale.id == materiale_id).first()
         if not materiale:
             raise ValueError(f"Materiale con ID {materiale_id} non trovato")
 
-        db.delete(materiale)
-        db.commit()
+        self.db.delete(materiale)
+        self.db.commit()
         return True
 
-    @staticmethod
-    def get_materiale(db: Session, materiale_id: int) -> Optional[Materiale]:
+    def get_materiale(self, materiale_id: int) -> Optional[Materiale]:
         """Recupera un materiale per ID"""
-        return db.query(Materiale).filter(Materiale.id == materiale_id).first()
+        return self.db.query(Materiale).filter(Materiale.id == materiale_id).first()
 
-    @staticmethod
-    def get_materiale_by_nome(db: Session, nome: str) -> Optional[Materiale]:
+    def get_materiale_by_nome(self, nome: str) -> Optional[Materiale]:
         """Recupera un materiale per nome (case-insensitive)"""
-        return db.query(Materiale).filter(
-            func.upper(Materiale.nome) == MaterialeService.normalizza_testo(nome)
+        return self.db.query(Materiale).filter(
+            func.upper(Materiale.nome) == self.normalizza_testo(nome)
         ).first()
 
-    @staticmethod
-    def get_tutti_materiali(db: Session) -> List[Materiale]:
+    def get_tutti_materiali(self) -> List[Materiale]:
         """Recupera tutti i materiali"""
-        return db.query(Materiale).all()
+        return self.db.query(Materiale).all()
 
-    @staticmethod
-    def cerca_materiali(db: Session, query: str) -> List[Materiale]:
+    def cerca_materiali(self, query: str) -> List[Materiale]:
         """
         Cerca materiali per nome o descrizione (case-insensitive)
         """
         search_term = f"%{query.upper()}%"
-        return db.query(Materiale).filter(
+        return self.db.query(Materiale).filter(
             (func.upper(Materiale.nome).like(search_term)) |
             (func.upper(Materiale.descrizione).like(search_term))
         ).all()
@@ -254,4 +248,3 @@ class ClienteService:
             (func.upper(Cliente.cognome).like(search_term)) |
             (func.upper(Cliente.telefono).like(search_term))
         ).all()
-

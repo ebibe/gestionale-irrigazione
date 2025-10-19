@@ -22,13 +22,14 @@ class ProgettoDuplicatoWarning(Exception):
 
 class ProgettoService:
 
-    @staticmethod
-    def normalizza_testo(testo: str) -> str:
+    def __init__(self, db: Session):
+        self.db = db
+
+    def normalizza_testo(self, testo: str) -> str:
         """Converte il testo in maiuscolo per standardizzazione"""
         return testo.strip().upper() if testo else ""
 
-    @staticmethod
-    def genera_codice_univoco(cliente: Cliente, nome_progetto: str, data_inizio: date) -> str:
+    def genera_codice_univoco(self, cliente: Cliente, nome_progetto: str, data_inizio: date) -> str:
         """
         Genera codice univoco: INIZIALI_NOMEPROGETTO_DATA
         Esempio: MR_GIARDINO_20231015
@@ -38,22 +39,20 @@ class ProgettoService:
         data_str = data_inizio.strftime("%Y%m%d")
         return f"{iniziali}_{nome_pulito}_{data_str}"
 
-    @staticmethod
-    def esiste_progetto_per_cliente(db: Session, cliente_id: int, nome: str, exclude_id: Optional[int] = None) -> Optional[Progetto]:
+    def esiste_progetto_per_cliente(self, cliente_id: int, nome: str, exclude_id: Optional[int] = None) -> Optional[Progetto]:
         """
         Verifica se esiste già un progetto con lo stesso nome per questo cliente (case-insensitive)
         Returns: Il progetto esistente se trovato, altrimenti None
         """
-        query = db.query(Progetto).filter(
+        query = self.db.query(Progetto).filter(
             Progetto.cliente_id == cliente_id,
-            func.upper(Progetto.nome) == ProgettoService.normalizza_testo(nome)
+            func.upper(Progetto.nome) == self.normalizza_testo(nome)
         )
         if exclude_id:
             query = query.filter(Progetto.id != exclude_id)
         return query.first()
 
-    @staticmethod
-    def crea_progetto(db: Session, nome: str, cliente_id: int, via: str = None,
+    def crea_progetto(self, nome: str, cliente_id: int, via: str = None,
                      descrizione: str = None, data_inizio: date = None,
                      data_fine: date = None, stato: str = 'in_corso',
                      force_duplicato: bool = False) -> Progetto:
@@ -76,12 +75,12 @@ class ProgettoService:
             raise ValueError("Il nome del progetto è obbligatorio")
 
         # Verifica che il cliente esista
-        cliente = db.query(Cliente).filter(Cliente.id == cliente_id).first()
+        cliente = self.db.query(Cliente).filter(Cliente.id == cliente_id).first()
         if not cliente:
             raise ValueError(f"Cliente con ID {cliente_id} non trovato")
 
         # Controlla se esiste già un progetto con questo nome per questo cliente
-        progetto_esistente = ProgettoService.esiste_progetto_per_cliente(db, cliente_id, nome)
+        progetto_esistente = self.esiste_progetto_per_cliente(cliente_id, nome)
         if progetto_esistente and not force_duplicato:
             messaggio = (
                 f"⚠️  ATTENZIONE: Esiste già un progetto con nome '{nome}' per il cliente "
@@ -99,11 +98,11 @@ class ProgettoService:
         data_per_codice = data_inizio or date.today()
 
         # Genera codice univoco
-        codice_univoco = ProgettoService.genera_codice_univoco(cliente, nome, data_per_codice)
+        codice_univoco = self.genera_codice_univoco(cliente, nome, data_per_codice)
 
         # Normalizza nome in maiuscolo
         progetto = Progetto(
-            nome=ProgettoService.normalizza_testo(nome),
+            nome=self.normalizza_testo(nome),
             cliente_id=cliente_id,
             via=via,
             descrizione=descrizione,
@@ -114,20 +113,19 @@ class ProgettoService:
             codice=('DF' if stato == 'completato' else None),
             codice_univoco=codice_univoco
         )
-        db.add(progetto)
-        db.commit()
-        db.refresh(progetto)
+        self.db.add(progetto)
+        self.db.commit()
+        self.db.refresh(progetto)
         return progetto
 
-    @staticmethod
-    def aggiorna_progetto(db: Session, progetto_id: int, nome: str = None,
+    def aggiorna_progetto(self, progetto_id: int, nome: str = None,
                          via: str = None, descrizione: str = None,
                          data_inizio: date = None, data_fine: date = None,
                          stato: str = None, codice: str = None) -> Progetto:
         """
         Aggiorna un progetto esistente
         """
-        progetto = db.query(Progetto).filter(Progetto.id == progetto_id).first()
+        progetto = self.db.query(Progetto).filter(Progetto.id == progetto_id).first()
         if not progetto:
             raise ValueError(f"Progetto con ID {progetto_id} non trovato")
 
@@ -141,17 +139,17 @@ class ProgettoService:
                 raise ValueError("Progetto già completato: non è possibile cambiare lo stato")
 
         # Se cambia il nome, controlla unicità per il cliente
-        if nome is not None and ProgettoService.normalizza_testo(nome) != progetto.nome:
-            progetto_duplicato = ProgettoService.esiste_progetto_per_cliente(db, progetto.cliente_id, nome, exclude_id=progetto_id)
+        if nome is not None and self.normalizza_testo(nome) != progetto.nome:
+            progetto_duplicato = self.esiste_progetto_per_cliente(progetto.cliente_id, nome, exclude_id=progetto_id)
             if progetto_duplicato:
                 raise ValueError(
                     f"Esiste già un progetto '{nome}' per questo cliente (ID: {progetto_duplicato.id}). "
                     f"Impossibile rinominare."
                 )
-            progetto.nome = ProgettoService.normalizza_testo(nome)
+            progetto.nome = self.normalizza_testo(nome)
             # Rigenera codice univoco se cambia nome o data inizio
             if progetto.data_inizio:
-                progetto.codice_univoco = ProgettoService.genera_codice_univoco(
+                progetto.codice_univoco = self.genera_codice_univoco(
                     progetto.cliente, nome, progetto.data_inizio
                 )
 
@@ -162,7 +160,7 @@ class ProgettoService:
         if data_inizio is not None:
             progetto.data_inizio = data_inizio
             # Rigenera codice univoco
-            progetto.codice_univoco = ProgettoService.genera_codice_univoco(
+            progetto.codice_univoco = self.genera_codice_univoco(
                 progetto.cliente, progetto.nome, data_inizio
             )
         if data_fine is not None:
@@ -191,56 +189,49 @@ class ProgettoService:
                 raise ValueError("La fatturazione (DF/FA) è disponibile solo per progetti con stato 'completato'")
             progetto.codice = codice
 
-        db.commit()
-        db.refresh(progetto)
+        self.db.commit()
+        self.db.refresh(progetto)
         return progetto
 
-    @staticmethod
-    def elimina_progetto(db: Session, progetto_id: int) -> bool:
+    def elimina_progetto(self, progetto_id: int) -> bool:
         """Elimina un progetto e tutti i dati associati (cascade)"""
-        progetto = db.query(Progetto).filter(Progetto.id == progetto_id).first()
+        progetto = self.db.query(Progetto).filter(Progetto.id == progetto_id).first()
         if not progetto:
             raise ValueError(f"Progetto con ID {progetto_id} non trovato")
 
-        db.delete(progetto)
-        db.commit()
+        self.db.delete(progetto)
+        self.db.commit()
         return True
 
-    @staticmethod
-    def get_progetto(db: Session, progetto_id: int) -> Optional[Progetto]:
+    def get_progetto(self, progetto_id: int) -> Optional[Progetto]:
         """Recupera un progetto per ID"""
-        return db.query(Progetto).filter(Progetto.id == progetto_id).first()
+        return self.db.query(Progetto).filter(Progetto.id == progetto_id).first()
 
-    @staticmethod
-    def get_tutti_progetti(db: Session) -> List[Progetto]:
+    def get_tutti_progetti(self) -> List[Progetto]:
         """Recupera tutti i progetti"""
-        return db.query(Progetto).all()
+        return self.db.query(Progetto).all()
 
-    @staticmethod
-    def get_progetti_per_cliente(db: Session, cliente_id: int) -> List[Progetto]:
+    def get_progetti_per_cliente(self, cliente_id: int) -> List[Progetto]:
         """Recupera tutti i progetti di un cliente"""
-        return db.query(Progetto).filter(Progetto.cliente_id == cliente_id).all()
+        return self.db.query(Progetto).filter(Progetto.cliente_id == cliente_id).all()
 
-    @staticmethod
-    def get_progetti_per_stato(db: Session, stato: str) -> List[Progetto]:
+    def get_progetti_per_stato(self, stato: str) -> List[Progetto]:
         """Recupera tutti i progetti con un determinato stato"""
-        return db.query(Progetto).filter(Progetto.stato == stato).all()
+        return self.db.query(Progetto).filter(Progetto.stato == stato).all()
 
-    @staticmethod
-    def cerca_progetti(db: Session, query: str) -> List[Progetto]:
+    def cerca_progetti(self, query: str) -> List[Progetto]:
         """
         Cerca progetti per nome, via, descrizione o codice univoco (case-insensitive)
         """
         search_term = f"%{query.upper()}%"
-        return db.query(Progetto).filter(
+        return self.db.query(Progetto).filter(
             (func.upper(Progetto.nome).like(search_term)) |
             (func.upper(Progetto.via).like(search_term)) |
             (func.upper(Progetto.descrizione).like(search_term)) |
             (func.upper(Progetto.codice_univoco).like(search_term))
         ).all()
 
-    @staticmethod
-    def cambia_stato_fatturazione(db: Session, progetto_id: int, nuovo_codice: str) -> Progetto:
+    def cambia_stato_fatturazione(self, progetto_id: int, nuovo_codice: str) -> Progetto:
         """
         Cambia lo stato di fatturazione del progetto
         Args:
@@ -250,23 +241,22 @@ class ProgettoService:
         if nuovo_codice not in ['DF', 'FA']:
             raise ValueError("Codice fatturazione non valido. Usare 'DF' o 'FA'")
 
-        progetto = db.query(Progetto).filter(Progetto.id == progetto_id).first()
+        progetto = self.db.query(Progetto).filter(Progetto.id == progetto_id).first()
         if not progetto:
             raise ValueError(f"Progetto con ID {progetto_id} non trovato")
         if progetto.stato != 'completato':
             raise ValueError("La fatturazione (DF/FA) è disponibile solo per progetti con stato 'completato'")
 
         progetto.codice = nuovo_codice
-        db.commit()
-        db.refresh(progetto)
+        self.db.commit()
+        self.db.refresh(progetto)
         return progetto
 
-    @staticmethod
-    def completa_progetto(db: Session, progetto_id: int, data_fine: date = None) -> Progetto:
+    def completa_progetto(self, progetto_id: int, data_fine: date = None) -> Progetto:
         """
         Completa un progetto impostando lo stato a 'completato' e la data fine
         """
-        progetto = db.query(Progetto).filter(Progetto.id == progetto_id).first()
+        progetto = self.db.query(Progetto).filter(Progetto.id == progetto_id).first()
         if not progetto:
             raise ValueError(f"Progetto con ID {progetto_id} non trovato")
 
@@ -278,6 +268,6 @@ class ProgettoService:
         if progetto.codice is None:
             progetto.codice = 'DF'
 
-        db.commit()
-        db.refresh(progetto)
+        self.db.commit()
+        self.db.refresh(progetto)
         return progetto

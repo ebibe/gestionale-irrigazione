@@ -20,11 +20,11 @@ class Gestionale:
 
     def __init__(self, db: Session):
         self.db = db
-        self.cliente_service = ClienteService()
-        self.operaio_service = OperaioService()
-        self.materiale_service = MaterialeService()
-        self.progetto_service = ProgettoService()
-        self.pg_service = ProgettoGiornalieroService()
+        self.cliente_service = ClienteService(db)
+        self.operaio_service = OperaioService(db)
+        self.materiale_service = MaterialeService(db)
+        self.progetto_service = ProgettoService(db)
+        self.pg_service = ProgettoGiornalieroService(db)
 
     # ==================== CLIENTI ====================
 
@@ -36,7 +36,7 @@ class Gestionale:
         """
         try:
             return self.cliente_service.crea_cliente(
-                self.db, nome, cognome, telefono, descrizione, force
+                nome, cognome, telefono, descrizione, force
             )
         except ClienteDuplicateWarning as e:
             raise e
@@ -48,7 +48,7 @@ class Gestionale:
         """Modifica un cliente esistente"""
         try:
             return self.cliente_service.aggiorna_cliente(
-                self.db, cliente_id, nome, cognome, telefono, descrizione, force
+                cliente_id, nome, cognome, telefono, descrizione, force
             )
         except ClienteDuplicateWarning as e:
             raise e
@@ -57,7 +57,7 @@ class Gestionale:
 
     def elimina_cliente(self, cliente_id: int):
         """Elimina un cliente"""
-        return self.cliente_service.elimina_cliente(self.db, cliente_id)
+        return self.cliente_service.elimina_cliente(cliente_id)
 
     def cerca_clienti(self, query: str = None):
         """
@@ -65,12 +65,12 @@ class Gestionale:
         Se query è None o vuota, restituisce tutti i clienti.
         """
         if query:
-            return self.cliente_service.cerca_clienti(self.db, query)
-        return self.cliente_service.get_tutti_clienti(self.db)
+            return self.cliente_service.cerca_clienti(query)
+        return self.cliente_service.get_tutti_clienti()
 
     def get_cliente(self, cliente_id: int):
         """Recupera un cliente per ID"""
-        return self.cliente_service.get_cliente(self.db, cliente_id)
+        return self.cliente_service.get_cliente(cliente_id)
 
     # ==================== OPERAI ====================
 
@@ -82,7 +82,7 @@ class Gestionale:
         """
         try:
             return self.operaio_service.crea_operaio(
-                self.db, nome, cognome, telefono, note, force
+                nome, cognome, telefono, note, force
             )
         except OperaioDuplicateWarning as e:
             raise e
@@ -94,7 +94,7 @@ class Gestionale:
         """Modifica un operaio esistente"""
         try:
             return self.operaio_service.aggiorna_operaio(
-                self.db, operaio_id, nome, cognome, telefono, note, force
+                operaio_id, nome, cognome, telefono, note, force
             )
         except OperaioDuplicateWarning as e:
             raise e
@@ -103,7 +103,7 @@ class Gestionale:
 
     def elimina_operaio(self, operaio_id: int):
         """Elimina un operaio"""
-        return self.operaio_service.elimina_operaio(self.db, operaio_id)
+        return self.operaio_service.elimina_operaio(operaio_id)
 
     def cerca_operai(self, query: str = None):
         """
@@ -111,12 +111,12 @@ class Gestionale:
         Se query è None o vuota, restituisce tutti gli operai.
         """
         if query:
-            return self.operaio_service.cerca_operai(self.db, query)
-        return self.operaio_service.get_tutti_operai(self.db)
+            return self.operaio_service.cerca_operai(query)
+        return self.operaio_service.get_tutti_operai()
 
     def get_operaio(self, operaio_id: int):
         """Recupera un operaio per ID"""
-        return self.operaio_service.get_operaio(self.db, operaio_id)
+        return self.operaio_service.get_operaio(operaio_id)
 
     # ==================== MATERIALI ====================
 
@@ -129,7 +129,7 @@ class Gestionale:
         """
         try:
             return self.materiale_service.crea_materiale(
-                self.db, nome, prezzo_unitario, descrizione
+                nome, prezzo_unitario, descrizione
             )
         except Exception as e:
             raise Exception(f"Errore durante l'aggiunta del materiale: {str(e)}")
@@ -139,14 +139,14 @@ class Gestionale:
         """Modifica un materiale esistente"""
         try:
             return self.materiale_service.aggiorna_materiale(
-                self.db, materiale_id, nome, prezzo_unitario, descrizione
+                materiale_id, nome, prezzo_unitario, descrizione
             )
         except Exception as e:
             raise Exception(f"Errore durante la modifica del materiale: {str(e)}")
 
     def elimina_materiale(self, materiale_id: int):
         """Elimina un materiale"""
-        return self.materiale_service.elimina_materiale(self.db, materiale_id)
+        return self.materiale_service.elimina_materiale(materiale_id)
 
     def cerca_materiali(self, query: str = None):
         """
@@ -154,16 +154,16 @@ class Gestionale:
         Se query è None o vuota, restituisce tutti i materiali.
         """
         if query:
-            return self.materiale_service.cerca_materiali(self.db, query)
-        return self.materiale_service.get_tutti_materiali(self.db)
+            return self.materiale_service.cerca_materiali(query)
+        return self.materiale_service.get_tutti_materiali()
 
     def get_materiale(self, materiale_id: int):
         """Recupera un materiale per ID"""
-        return self.materiale_service.get_materiale(self.db, materiale_id)
+        return self.materiale_service.get_materiale(materiale_id)
 
     def get_materiale_by_nome(self, nome: str):
         """Recupera un materiale per nome (case-insensitive)"""
-        return self.materiale_service.get_materiale_by_nome(self.db, nome)
+        return self.materiale_service.get_materiale_by_nome(nome)
 
     # ==================== PROGETTI ====================
 
@@ -185,7 +185,7 @@ class Gestionale:
         """
         try:
             return self.progetto_service.crea_progetto(
-                self.db, nome, cliente_id, via, descrizione,
+                nome, cliente_id, via, descrizione,
                 data_inizio, data_fine, stato, force_duplicato
             )
         except Exception as e:
@@ -202,7 +202,7 @@ class Gestionale:
         """
         try:
             return self.progetto_service.aggiorna_progetto(
-                self.db, progetto_id, nome, via, descrizione,
+                progetto_id, nome, via, descrizione,
                 data_inizio, data_fine, stato, codice
             )
         except Exception as e:
@@ -210,11 +210,11 @@ class Gestionale:
 
     def elimina_progetto(self, progetto_id: int):
         """Elimina un progetto e tutti i dati associati"""
-        return self.progetto_service.elimina_progetto(self.db, progetto_id)
+        return self.progetto_service.elimina_progetto(progetto_id)
 
     def get_progetto(self, progetto_id: int):
         """Recupera un progetto per ID"""
-        return self.progetto_service.get_progetto(self.db, progetto_id)
+        return self.progetto_service.get_progetto(progetto_id)
 
     def cerca_progetti(self, query: str = None):
         """
@@ -222,31 +222,31 @@ class Gestionale:
         Se query è None o vuota, restituisce tutti i progetti.
         """
         if query:
-            return self.progetto_service.cerca_progetti(self.db, query)
-        return self.progetto_service.get_tutti_progetti(self.db)
+            return self.progetto_service.cerca_progetti(query)
+        return self.progetto_service.get_tutti_progetti()
 
     def get_progetti_cliente(self, cliente_id: int):
         """Recupera tutti i progetti di un cliente"""
-        return self.progetto_service.get_progetti_per_cliente(self.db, cliente_id)
+        return self.progetto_service.get_progetti_per_cliente(cliente_id)
 
     def get_progetti_per_stato(self, stato: str):
         """
         Recupera tutti i progetti con un determinato stato
         Stati: in_corso, completato, sospeso, annullato
         """
-        return self.progetto_service.get_progetti_per_stato(self.db, stato)
+        return self.progetto_service.get_progetti_per_stato(stato)
 
     def fattura_progetto(self, progetto_id: int):
         """Segna un progetto come fatturato (FA)"""
-        return self.progetto_service.cambia_stato_fatturazione(self.db, progetto_id, 'FA')
+        return self.progetto_service.cambia_stato_fatturazione(progetto_id, 'FA')
 
     def segna_da_fatturare(self, progetto_id: int):
         """Segna un progetto come da fatturare (DF)"""
-        return self.progetto_service.cambia_stato_fatturazione(self.db, progetto_id, 'DF')
+        return self.progetto_service.cambia_stato_fatturazione(progetto_id, 'DF')
 
     def completa_progetto(self, progetto_id: int, data_fine: date = None):
         """Completa un progetto impostando lo stato a 'completato' e la data fine"""
-        return self.progetto_service.completa_progetto(self.db, progetto_id, data_fine)
+        return self.progetto_service.completa_progetto(progetto_id, data_fine)
 
     def calcola_prezzo_progetto(self, progetto_id: int):
         """Calcola il prezzo finale di un progetto basato sui materiali utilizzati"""
@@ -259,11 +259,11 @@ class Gestionale:
 
     def crea_progetto_giornaliero(self, progetto_id: int, data: date, descrizione: str = None):
         """Crea una giornata di lavoro per un progetto alla data indicata"""
-        return self.pg_service.crea_progetto_giornaliero(self.db, progetto_id, data, descrizione)
+        return self.pg_service.crea_progetto_giornaliero(progetto_id, data, descrizione)
 
     def aggiorna_progetto_giornaliero(self, giornata_id: int, descrizione: Optional[str] = None):
         """Aggiorna la descrizione della giornata di lavoro"""
-        return self.pg_service.aggiorna_progetto_giornaliero(self.db, giornata_id, descrizione)
+        return self.pg_service.aggiorna_progetto_giornaliero(giornata_id, descrizione)
 
     def prepara_giornata(self, progetto_id: int, data: date, descrizione: Optional[str],
                          assegnazioni: List[Dict[str, Any]]):
@@ -272,7 +272,7 @@ class Gestionale:
         Non effettua salvataggi, ritorna un riepilogo con conflitti e lavori validi.
         """
         return self.pg_service.prepara_creazione_o_aggiornamento_giornata(
-            self.db, progetto_id, data, descrizione, assegnazioni
+            progetto_id, data, descrizione, assegnazioni
         )
 
     def applica_giornata(self, progetto_id: int, data: date, descrizione: Optional[str],
@@ -282,7 +282,7 @@ class Gestionale:
         Solleva OrarioSovrappostoException in caso di conflitti.
         """
         return self.pg_service.applica_creazione_o_aggiornamento_giornata(
-            self.db, progetto_id, data, descrizione, assegnazioni, aggiorna_se_esiste
+            progetto_id, data, descrizione, assegnazioni, aggiorna_se_esiste
         )
 
     def aggiungi_lavoro_operaio(self, giornata_id: int, operaio_id: int,
@@ -290,66 +290,69 @@ class Gestionale:
                                 descrizione: str = None, force: bool = False):
         """Aggiunge un lavoro operaio con controllo sovrapposizioni"""
         return self.pg_service.aggiungi_lavoro_operaio(
-            self.db, giornata_id, operaio_id, ora_inizio, ora_fine, mezzo, descrizione, force
+            giornata_id, operaio_id, ora_inizio, ora_fine, mezzo, descrizione, force
         )
 
     def get_progetti_giornalieri_per_data(self, data: date):
-        return self.pg_service.get_progetti_giornalieri_per_data(self.db, data)
+        return self.pg_service.get_progetti_giornalieri_per_data(data)
 
     def get_lavori_operaio_per_data(self, operaio_id: int, data: date):
-        return self.pg_service.get_lavori_operaio_per_data(self.db, operaio_id, data)
+        return self.pg_service.get_lavori_operaio_per_data(operaio_id, data)
 
     def get_disponibilita_operaio(self, operaio_id: int, data: date):
-        return self.pg_service.get_disponibilita_operaio(self.db, operaio_id, data)
+        return self.pg_service.get_disponibilita_operaio(operaio_id, data)
 
     def get_tot_ore_operaio_intervallo(self, operaio_id: int, data_inizio: date, data_fine: date) -> float:
         """Report: totale ore lavorate da un operaio in un intervallo [data_inizio, data_fine]"""
-        return self.pg_service.get_tot_ore_operaio_intervallo(self.db, operaio_id, data_inizio, data_fine)
+        return self.pg_service.get_tot_ore_operaio_intervallo(operaio_id, data_inizio, data_fine)
 
     def get_progetti_giornalieri_per_progetto(self, progetto_id: int):
-        return self.pg_service.get_progetti_giornalieri_per_progetto(self.db, progetto_id)
+        return self.pg_service.get_progetti_giornalieri_per_progetto(progetto_id)
 
     def get_progetto_giornaliero(self, giornata_id: int):
-        return self.pg_service.get_progetto_giornaliero(self.db, giornata_id)
+        return self.pg_service.get_progetto_giornaliero(giornata_id)
 
     def get_progetti_per_operaio(self, operaio_id: int):
         """Elenco progetti a cui ha lavorato l'operaio"""
-        return self.pg_service.get_progetti_per_operaio(self.db, operaio_id)
+        return self.pg_service.get_progetti_per_operaio(operaio_id)
 
     def get_giornate_operaio_per_progetto(self, operaio_id: int, progetto_id: int):
         """Elenco giornate di un progetto specifico su cui ha lavorato l'operaio"""
-        return self.pg_service.get_giornate_operaio_per_progetto(self.db, operaio_id, progetto_id)
+        return self.pg_service.get_giornate_operaio_per_progetto(operaio_id, progetto_id)
 
     def get_dettaglio_giornata(self, giornata_id: int):
         """Dettaglio giornata con lavori, materiali e allegati"""
-        return self.pg_service.get_dettaglio_giornata(self.db, giornata_id)
+        return self.pg_service.get_dettaglio_giornata(giornata_id)
 
     # --- Materiali e Allegati sulla giornata ---
+
+    def aggiungi_materiale_usato(self, giornata_id: int, materiale_id: int, quantita: int, progetto_id: int = None):
+        """Aggiunge un materiale utilizzato al progetto giornaliero e opzionalmente al progetto principale"""
+        return self.pg_service.aggiungi_materiale_a_giornata(
+            giornata_id, materiale_id, quantita, progetto_id is not None
+        )
 
     def aggiungi_materiale_giornata(self, giornata_id: int, materiale_id: int, quantita: int,
                                     assegna_anche_al_progetto: bool = True):
         return self.pg_service.aggiungi_materiale_a_giornata(
-            self.db, giornata_id, materiale_id, quantita, assegna_anche_al_progetto
+            giornata_id, materiale_id, quantita, assegna_anche_al_progetto
         )
 
     def rimuovi_materiale_giornata(self, materiale_usato_id: int):
-        return self.pg_service.rimuovi_materiale_giornata(self.db, materiale_usato_id)
-
-    def get_materiali_giornata(self, giornata_id: int):
-        return self.pg_service.get_materiali_giornata(self.db, giornata_id)
+        return self.pg_service.rimuovi_materiale_giornata(materiale_usato_id)
 
     def aggiungi_bolla_giornata(self, giornata_id: int, path: str):
-        return self.pg_service.aggiungi_bolla(self.db, giornata_id, path)
+        return self.pg_service.aggiungi_bolla(giornata_id, path)
 
     def aggiungi_buono_giornata(self, giornata_id: int, path: str):
-        return self.pg_service.aggiungi_buono(self.db, giornata_id, path)
+        return self.pg_service.aggiungi_buono(giornata_id, path)
 
     # --- Convenienze per flusso "modifica per data" ---
     def get_or_create_progetto_giornaliero(self, progetto_id: int, data: date, descrizione: Optional[str] = None):
         """Ritorna (giornata, created). Se non esiste, la crea; se esiste, opzionalmente aggiorna descrizione."""
-        return self.pg_service.get_or_create_progetto_giornaliero(self.db, progetto_id, data, descrizione)
+        return self.pg_service.get_or_create_progetto_giornaliero(progetto_id, data, descrizione)
 
     # --- Eliminazione giornata ---
     def elimina_progetto_giornaliero(self, giornata_id: int) -> bool:
         """Elimina una giornata e dati associati (lavori/materiali/allegati)."""
-        return self.pg_service.elimina_progetto_giornaliero(self.db, giornata_id)
+        return self.pg_service.elimina_progetto_giornaliero(giornata_id)

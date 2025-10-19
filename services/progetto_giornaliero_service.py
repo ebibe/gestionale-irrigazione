@@ -20,14 +20,15 @@ class OrarioSovrappostoException(Exception):
 
 class ProgettoGiornalieroService:
 
-    @staticmethod
-    def _verifica_non_completato(progetto: Progetto):
+    def __init__(self, db: Session):
+        self.db = db
+
+    def _verifica_non_completato(self, progetto: Progetto):
         """Solleva eccezione se il progetto è completato (blocca modifiche)."""
         if progetto and progetto.stato == 'completato':
             raise ValueError("Progetto completato: non è possibile creare/modificare giornate, lavori o allegati")
 
-    @staticmethod
-    def converti_ora_str_a_minuti(ora_str: str) -> int:
+    def converti_ora_str_a_minuti(self, ora_str: str) -> int:
         """Converte una stringa HH:MM in minuti dall'inizio della giornata, validando range."""
         try:
             if not isinstance(ora_str, str) or ":" not in ora_str:
@@ -40,12 +41,11 @@ class ProgettoGiornalieroService:
         except Exception:
             raise ValueError(f"Formato ora non valido: {ora_str}. Usa HH:MM con valori 00-23 e 00-59")
 
-    @staticmethod
-    def calcola_ore_lavorate(ora_inizio: str, ora_fine: str) -> float:
+    def calcola_ore_lavorate(self, ora_inizio: str, ora_fine: str) -> float:
         """Calcola le ore lavorate da ora_inizio a ora_fine"""
         try:
-            minuti_inizio = ProgettoGiornalieroService.converti_ora_str_a_minuti(ora_inizio)
-            minuti_fine = ProgettoGiornalieroService.converti_ora_str_a_minuti(ora_fine)
+            minuti_inizio = self.converti_ora_str_a_minuti(ora_inizio)
+            minuti_fine = self.converti_ora_str_a_minuti(ora_fine)
 
             if minuti_fine <= minuti_inizio:
                 raise ValueError("L'ora di fine deve essere successiva all'ora di inizio")
@@ -55,8 +55,7 @@ class ProgettoGiornalieroService:
         except Exception as e:
             raise ValueError(f"Errore nel calcolo delle ore: {str(e)}")
 
-    @staticmethod
-    def _valida_mezzo(mezzo: Optional[Any]) -> Optional[str]:
+    def _valida_mezzo(self, mezzo: Optional[Any]) -> Optional[str]:
         """Valida il campo mezzo. Accetta None o un intero/stringa 1..100. Ritorna stringa normalizzata o None."""
         if mezzo is None:
             return None
@@ -69,9 +68,8 @@ class ProgettoGiornalieroService:
         except Exception:
             raise ValueError("Il campo 'mezzo' deve essere un numero intero compreso tra 1 e 100")
 
-    @staticmethod
-    def verifica_sovrapposizione_orari(operaio_id: int, data: date, ora_inizio: str,
-                                       ora_fine: str, db: Session, exclude_lavoro_id: Optional[int] = None) -> Tuple[bool, List]:
+    def verifica_sovrapposizione_orari(self, operaio_id: int, data: date, ora_inizio: str,
+                                       ora_fine: str, exclude_lavoro_id: Optional[int] = None) -> Tuple[bool, List]:
         """
         Verifica se l'operaio ha già un lavoro che si sovrappone con l'orario specificato nella stessa data.
 
@@ -79,11 +77,11 @@ class ProgettoGiornalieroService:
             Tuple[bool, List]: (ha_sovrapposizione, lista_lavori_sovrapposti)
         """
         # Converti gli orari in minuti
-        inizio_nuovo = ProgettoGiornalieroService.converti_ora_str_a_minuti(ora_inizio)
-        fine_nuovo = ProgettoGiornalieroService.converti_ora_str_a_minuti(ora_fine)
+        inizio_nuovo = self.converti_ora_str_a_minuti(ora_inizio)
+        fine_nuovo = self.converti_ora_str_a_minuti(ora_fine)
 
         # Cerca tutti i lavori dell'operaio in quella data
-        query = db.query(LavoroOperaio).join(ProgettoGiornaliero).filter(
+        query = self.db.query(LavoroOperaio).join(ProgettoGiornaliero).filter(
             LavoroOperaio.operaio_id == operaio_id,
             ProgettoGiornaliero.data == data
         )
@@ -96,8 +94,8 @@ class ProgettoGiornalieroService:
         lavori_sovrapposti = []
         for lavoro in lavori_esistenti:
             if lavoro.ora_inizio and lavoro.ora_fine:
-                inizio_esistente = ProgettoGiornalieroService.converti_ora_str_a_minuti(lavoro.ora_inizio)
-                fine_esistente = ProgettoGiornalieroService.converti_ora_str_a_minuti(lavoro.ora_fine)
+                inizio_esistente = self.converti_ora_str_a_minuti(lavoro.ora_inizio)
+                fine_esistente = self.converti_ora_str_a_minuti(lavoro.ora_fine)
 
                 # Verifica sovrapposizione: i due intervalli si sovrappongono se:
                 # inizio_nuovo < fine_esistente AND fine_nuovo > inizio_esistente
@@ -107,21 +105,20 @@ class ProgettoGiornalieroService:
         return (len(lavori_sovrapposti) > 0, lavori_sovrapposti)
 
     # --- Giornata: crea o ottieni ---
-    @staticmethod
-    def get_or_create_progetto_giornaliero(db: Session, progetto_id: int, data: date,
+    def get_or_create_progetto_giornaliero(self, progetto_id: int, data: date,
                                            descrizione: str | None = None) -> Tuple[ProgettoGiornaliero, bool]:
         """
         Ritorna (giornata, created). Se la giornata esiste già per quel progetto+data, la restituisce (created=False).
         Se non esiste, la crea (created=True). Se descrizione è fornita e la giornata esiste, aggiorna la descrizione.
         """
-        progetto = db.query(Progetto).filter(Progetto.id == progetto_id).first()
+        progetto = self.db.query(Progetto).filter(Progetto.id == progetto_id).first()
         if not progetto:
             raise ValueError(f"Progetto con ID {progetto_id} non trovato")
 
         # Blocco creazione/modifica su progetti completati
         if progetto.stato == 'completato':
             # Se la giornata esiste già, consentiamo solo la lettura (nessun update descrizione)
-            g = db.query(ProgettoGiornaliero).filter(
+            g = self.db.query(ProgettoGiornaliero).filter(
                 ProgettoGiornaliero.progetto_id == progetto_id,
                 ProgettoGiornaliero.data == data
             ).first()
@@ -129,39 +126,38 @@ class ProgettoGiornalieroService:
                 return g, False
             raise ValueError("Progetto completato: non è possibile creare nuove giornate")
 
-        giornata = db.query(ProgettoGiornaliero).filter(
+        giornata = self.db.query(ProgettoGiornaliero).filter(
             ProgettoGiornaliero.progetto_id == progetto_id,
             ProgettoGiornaliero.data == data
         ).first()
         if giornata:
             if descrizione is not None:
                 giornata.descrizione = descrizione
-                db.commit()
-                db.refresh(giornata)
+                self.db.commit()
+                self.db.refresh(giornata)
             return giornata, False
 
         # Crea
         nuova = ProgettoGiornaliero(progetto_id=progetto_id, data=data, descrizione=descrizione)
-        db.add(nuova)
-        db.commit()
-        db.refresh(nuova)
+        self.db.add(nuova)
+        self.db.commit()
+        self.db.refresh(nuova)
         return nuova, True
 
-    @staticmethod
-    def crea_progetto_giornaliero(db: Session, progetto_id: int, data: date,
+    def crea_progetto_giornaliero(self, progetto_id: int, data: date,
                                   descrizione: str = None) -> ProgettoGiornaliero:
         """
         Crea un nuovo progetto giornaliero
         """
         # Verifica che il progetto esista
-        progetto = db.query(Progetto).filter(Progetto.id == progetto_id).first()
+        progetto = self.db.query(Progetto).filter(Progetto.id == progetto_id).first()
         if not progetto:
             raise ValueError(f"Progetto con ID {progetto_id} non trovato")
         # Blocco per progetto completato
-        ProgettoGiornalieroService._verifica_non_completato(progetto)
+        self._verifica_non_completato(progetto)
 
         # Verifica se esiste già un progetto giornaliero per questa data
-        esistente = db.query(ProgettoGiornaliero).filter(
+        esistente = self.db.query(ProgettoGiornaliero).filter(
             ProgettoGiornaliero.progetto_id == progetto_id,
             ProgettoGiornaliero.data == data
         ).first()
@@ -175,39 +171,36 @@ class ProgettoGiornalieroService:
             descrizione=descrizione
         )
 
-        db.add(progetto_giornaliero)
-        db.commit()
-        db.refresh(progetto_giornaliero)
+        self.db.add(progetto_giornaliero)
+        self.db.commit()
+        self.db.refresh(progetto_giornaliero)
         return progetto_giornaliero
 
-    @staticmethod
-    def aggiorna_progetto_giornaliero(db: Session, giornata_id: int, descrizione: Optional[str] = None) -> ProgettoGiornaliero:
+    def aggiorna_progetto_giornaliero(self, giornata_id: int, descrizione: Optional[str] = None) -> ProgettoGiornaliero:
         """Aggiorna i campi base della giornata (attualmente solo descrizione)."""
-        g = db.query(ProgettoGiornaliero).filter(ProgettoGiornaliero.id == giornata_id).first()
+        g = self.db.query(ProgettoGiornaliero).filter(ProgettoGiornaliero.id == giornata_id).first()
         if not g:
             raise ValueError(f"Progetto giornaliero con ID {giornata_id} non trovato")
         # Blocco su progetto completato
-        ProgettoGiornalieroService._verifica_non_completato(g.progetto)
+        self._verifica_non_completato(g.progetto)
         if descrizione is not None:
             g.descrizione = descrizione
-        db.commit()
-        db.refresh(g)
+        self.db.commit()
+        self.db.refresh(g)
         return g
 
-    @staticmethod
-    def elimina_progetto_giornaliero(db: Session, giornata_id: int) -> bool:
+    def elimina_progetto_giornaliero(self, giornata_id: int) -> bool:
         """Elimina una giornata di lavoro e tutti i dati associati (lavori, materiali, allegati)"""
-        g = db.query(ProgettoGiornaliero).filter(ProgettoGiornaliero.id == giornata_id).first()
+        g = self.db.query(ProgettoGiornaliero).filter(ProgettoGiornaliero.id == giornata_id).first()
         if not g:
             raise ValueError(f"Progetto giornaliero con ID {giornata_id} non trovato")
         # Blocco su progetto completato
-        ProgettoGiornalieroService._verifica_non_completato(g.progetto)
-        db.delete(g)
-        db.commit()
+        self._verifica_non_completato(g.progetto)
+        self.db.delete(g)
+        self.db.commit()
         return True
 
-    @staticmethod
-    def aggiungi_lavoro_operaio(db: Session, giornata_id: int, operaio_id: int,
+    def aggiungi_lavoro_operaio(self, giornata_id: int, operaio_id: int,
                                ora_inizio: str, ora_fine: str, mezzo: str = None,
                                descrizione: str = None, force: bool = False) -> LavoroOperaio:
         """
@@ -218,24 +211,24 @@ class ProgettoGiornalieroService:
             force: Se True, ignora l'avviso di sovrapposizione (per debug, sconsigliato)
         """
         # Verifica che la giornata esista
-        giornata = db.query(ProgettoGiornaliero).filter(ProgettoGiornaliero.id == giornata_id).first()
+        giornata = self.db.query(ProgettoGiornaliero).filter(ProgettoGiornaliero.id == giornata_id).first()
         if not giornata:
             raise ValueError(f"Progetto giornaliero con ID {giornata_id} non trovato")
         # Blocco su progetto completato
-        ProgettoGiornalieroService._verifica_non_completato(giornata.progetto)
+        self._verifica_non_completato(giornata.progetto)
 
         # Verifica che l'operaio esista
-        operaio = db.query(Operaio).filter(Operaio.id == operaio_id).first()
+        operaio = self.db.query(Operaio).filter(Operaio.id == operaio_id).first()
         if not operaio:
             raise ValueError(f"Operaio con ID {operaio_id} non trovato")
 
         # Calcola le ore lavorate
-        ore_lavorate = ProgettoGiornalieroService.calcola_ore_lavorate(ora_inizio, ora_fine)
+        ore_lavorate = self.calcola_ore_lavorate(ora_inizio, ora_fine)
 
         # Verifica sovrapposizioni orarie
         if not force:
-            ha_sovrapposizione, lavori_sovrapposti = ProgettoGiornalieroService.verifica_sovrapposizione_orari(
-                operaio_id, giornata.data, ora_inizio, ora_fine, db
+            ha_sovrapposizione, lavori_sovrapposti = self.verifica_sovrapposizione_orari(
+                operaio_id, giornata.data, ora_inizio, ora_fine
             )
 
             if ha_sovrapposizione:
@@ -254,7 +247,7 @@ class ProgettoGiornalieroService:
                 raise OrarioSovrappostoException(messaggio, lavori_sovrapposti)
 
         # Valida mezzo opzionale
-        mezzo_norm = ProgettoGiornalieroService._valida_mezzo(mezzo)
+        mezzo_norm = self._valida_mezzo(mezzo)
 
         # Crea il lavoro
         lavoro = LavoroOperaio(
@@ -268,21 +261,20 @@ class ProgettoGiornalieroService:
             descrizione=descrizione
         )
 
-        db.add(lavoro)
-        db.commit()
-        db.refresh(lavoro)
+        self.db.add(lavoro)
+        self.db.commit()
+        self.db.refresh(lavoro)
         return lavoro
 
-    @staticmethod
-    def modifica_lavoro_operaio(db: Session, lavoro_id: int, ora_inizio: str = None,
+    def modifica_lavoro_operaio(self, lavoro_id: int, ora_inizio: str = None,
                                ora_fine: str = None, mezzo: str = None,
                                descrizione: str = None) -> LavoroOperaio:
         """Modifica un lavoro operaio esistente"""
-        lavoro = db.query(LavoroOperaio).filter(LavoroOperaio.id == lavoro_id).first()
+        lavoro = self.db.query(LavoroOperaio).filter(LavoroOperaio.id == lavoro_id).first()
         if not lavoro:
             raise ValueError(f"Lavoro con ID {lavoro_id} non trovato")
         # Blocco su progetto completato
-        ProgettoGiornalieroService._verifica_non_completato(lavoro.giornata.progetto if lavoro.giornata else None)
+        self._verifica_non_completato(lavoro.giornata.progetto if lavoro.giornata else None)
 
         # Se cambiano gli orari, verifica sovrapposizioni
         if ora_inizio or ora_fine:
@@ -290,11 +282,11 @@ class ProgettoGiornalieroService:
             nuovo_fine = ora_fine if ora_fine else lavoro.ora_fine
 
             # Ricalcola ore lavorate
-            ore_lavorate = ProgettoGiornalieroService.calcola_ore_lavorate(nuovo_inizio, nuovo_fine)
+            ore_lavorate = self.calcola_ore_lavorate(nuovo_inizio, nuovo_fine)
 
             # Verifica sovrapposizioni (escludendo questo lavoro)
-            ha_sovrapposizione, lavori_sovrapposti = ProgettoGiornalieroService.verifica_sovrapposizione_orari(
-                lavoro.operaio_id, lavoro.data, nuovo_inizio, nuovo_fine, db, exclude_lavoro_id=lavoro_id
+            ha_sovrapposizione, lavori_sovrapposti = self.verifica_sovrapposizione_orari(
+                lavoro.operaio_id, lavoro.data, nuovo_inizio, nuovo_fine, exclude_lavoro_id=lavoro_id
             )
 
             if ha_sovrapposizione:
@@ -316,30 +308,28 @@ class ProgettoGiornalieroService:
             lavoro.ore_lavorate = ore_lavorate
 
         if mezzo is not None:
-            lavoro.mezzo = ProgettoGiornalieroService._valida_mezzo(mezzo)
+            lavoro.mezzo = self._valida_mezzo(mezzo)
         if descrizione is not None:
             lavoro.descrizione = descrizione
 
-        db.commit()
-        db.refresh(lavoro)
+        self.db.commit()
+        self.db.refresh(lavoro)
         return lavoro
 
-    @staticmethod
-    def elimina_lavoro_operaio(db: Session, lavoro_id: int) -> bool:
+    def elimina_lavoro_operaio(self, lavoro_id: int) -> bool:
         """Elimina un lavoro operaio"""
-        lavoro = db.query(LavoroOperaio).filter(LavoroOperaio.id == lavoro_id).first()
+        lavoro = self.db.query(LavoroOperaio).filter(LavoroOperaio.id == lavoro_id).first()
         if not lavoro:
             raise ValueError(f"Lavoro con ID {lavoro_id} non trovato")
         # Blocco su progetto completato
-        ProgettoGiornalieroService._verifica_non_completato(lavoro.giornata.progetto if lavoro.giornata else None)
+        self._verifica_non_completato(lavoro.giornata.progetto if lavoro.giornata else None)
 
-        db.delete(lavoro)
-        db.commit()
+        self.db.delete(lavoro)
+        self.db.commit()
         return True
 
     # --- Pre-verifica e flusso "doppia conferma" ---
-    @staticmethod
-    def verifica_assegnazioni_multiple(db: Session, data: date, assegnazioni: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    def verifica_assegnazioni_multiple(self, data: date, assegnazioni: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
         """
         Verifica un insieme di assegnazioni (operaio_id, ora_inizio, ora_fine, opzionali mezzo/descrizione)
         per la data specificata. Ritorna (valide, conflitti). Ogni conflitto include dettagli progetto e slot.
@@ -366,8 +356,8 @@ class ProgettoGiornalieroService:
 
             # Valida tempi/mezzo
             try:
-                ProgettoGiornalieroService.calcola_ore_lavorate(ora_inizio, ora_fine)
-                mezzo_norm = ProgettoGiornalieroService._valida_mezzo(mezzo)
+                self.calcola_ore_lavorate(ora_inizio, ora_fine)
+                mezzo_norm = self._valida_mezzo(mezzo)
             except Exception as e:
                 conflitti.append({
                     "tipo": "validazione",
@@ -377,8 +367,8 @@ class ProgettoGiornalieroService:
                 continue
 
             # Check sovrapposizioni
-            ha_sovrapp, lavori_sovr = ProgettoGiornalieroService.verifica_sovrapposizione_orari(
-                operaio_id, data, ora_inizio, ora_fine, db
+            ha_sovrapp, lavori_sovr = self.verifica_sovrapposizione_orari(
+                operaio_id, data, ora_inizio, ora_fine
             )
             if ha_sovrapp:
                 conflitti.append({
@@ -399,7 +389,7 @@ class ProgettoGiornalieroService:
                     "operaio_id": operaio_id,
                     "ora_inizio": ora_inizio,
                     "ora_fine": ora_fine,
-                    "ore_lavorate": ProgettoGiornalieroService.calcola_ore_lavorate(ora_inizio, ora_fine),
+                    "ore_lavorate": self.calcola_ore_lavorate(ora_inizio, ora_fine),
                     "mezzo": mezzo_norm,
                     "descrizione": descr,
                 }
@@ -407,25 +397,24 @@ class ProgettoGiornalieroService:
 
         return valide, conflitti
 
-    @staticmethod
-    def prepara_creazione_o_aggiornamento_giornata(db: Session, progetto_id: int, data: date,
+    def prepara_creazione_o_aggiornamento_giornata(self, progetto_id: int, data: date,
                                                     descrizione: Optional[str],
                                                     assegnazioni: List[Dict[str, Any]]) -> Dict[str, Any]:
         """
         Prepara la creazione/aggiornamento di una giornata: verifica operai disponibili e raccoglie conflitti.
         Non scrive su DB. Utile per mostrare un riepilogo da confermare (doppia conferma lato UI).
         """
-        progetto = db.query(Progetto).filter(Progetto.id == progetto_id).first()
+        progetto = self.db.query(Progetto).filter(Progetto.id == progetto_id).first()
         if not progetto:
             raise ValueError(f"Progetto con ID {progetto_id} non trovato")
 
         # Esistenza giornata
-        esistente = db.query(ProgettoGiornaliero).filter(
+        esistente = self.db.query(ProgettoGiornaliero).filter(
             ProgettoGiornaliero.progetto_id == progetto_id,
             ProgettoGiornaliero.data == data
         ).first()
 
-        valide, conflitti = ProgettoGiornalieroService.verifica_assegnazioni_multiple(db, data, assegnazioni)
+        valide, conflitti = self.verifica_assegnazioni_multiple(data, assegnazioni)
 
         riepilogo = {
             "progetto": {
@@ -448,8 +437,7 @@ class ProgettoGiornalieroService:
         }
         return riepilogo
 
-    @staticmethod
-    def applica_creazione_o_aggiornamento_giornata(db: Session, progetto_id: int, data: date,
+    def applica_creazione_o_aggiornamento_giornata(self, progetto_id: int, data: date,
                                                     descrizione: Optional[str],
                                                     assegnazioni: List[Dict[str, Any]],
                                                     aggiorna_se_esiste: bool = True) -> ProgettoGiornaliero:
@@ -458,13 +446,13 @@ class ProgettoGiornalieroService:
         e inserisce tutti i lavori validi. Se sono presenti conflitti, solleva OrarioSovrappostoException con dettagli.
         """
         # Pre-check progetto
-        progetto = db.query(Progetto).filter(Progetto.id == progetto_id).first()
+        progetto = self.db.query(Progetto).filter(Progetto.id == progetto_id).first()
         if not progetto:
             raise ValueError(f"Progetto con ID {progetto_id} non trovato")
-        ProgettoGiornalieroService._verifica_non_completato(progetto)
+        self._verifica_non_completato(progetto)
 
         # Pre-check assegnazioni
-        valide, conflitti = ProgettoGiornalieroService.verifica_assegnazioni_multiple(db, data, assegnazioni)
+        valide, conflitti = self.verifica_assegnazioni_multiple(data, assegnazioni)
         if conflitti:
             # Prepara messaggio dettagliato con elenco conflitti
             det = []
@@ -491,7 +479,7 @@ class ProgettoGiornalieroService:
             )
 
         # Crea/ottieni giornata
-        giornata = db.query(ProgettoGiornaliero).filter(
+        giornata = self.db.query(ProgettoGiornaliero).filter(
             ProgettoGiornaliero.progetto_id == progetto_id,
             ProgettoGiornaliero.data == data
         ).first()
@@ -499,18 +487,17 @@ class ProgettoGiornalieroService:
         if giornata:
             if aggiorna_se_esiste and descrizione is not None:
                 giornata.descrizione = descrizione
-                db.commit()
-                db.refresh(giornata)
+                self.db.commit()
+                self.db.refresh(giornata)
         else:
             giornata = ProgettoGiornaliero(progetto_id=progetto_id, data=data, descrizione=descrizione)
-            db.add(giornata)
-            db.commit()
-            db.refresh(giornata)
+            self.db.add(giornata)
+            self.db.commit()
+            self.db.refresh(giornata)
 
         # Inserisci lavori validi
         for v in valide:
-            ProgettoGiornalieroService.aggiungi_lavoro_operaio(
-                db,
+            self.aggiungi_lavoro_operaio(
                 giornata_id=giornata.id,
                 operaio_id=v["operaio_id"],
                 ora_inizio=v["ora_inizio"],
@@ -522,18 +509,17 @@ class ProgettoGiornalieroService:
         return giornata
 
     # --- Materiali su giornata ---
-    @staticmethod
-    def aggiungi_materiale_a_giornata(db: Session, giornata_id: int, materiale_id: int, quantita: int,
+    def aggiungi_materiale_a_giornata(self, giornata_id: int, materiale_id: int, quantita: int,
                                       assegna_anche_al_progetto: bool = True) -> MaterialeUtilizzato:
         """Aggiunge un materiale usato nella giornata (e opzionalmente lo collega anche al progetto)."""
         if quantita is None or quantita <= 0:
             raise ValueError("La quantità deve essere un intero positivo")
-        g = db.query(ProgettoGiornaliero).filter(ProgettoGiornaliero.id == giornata_id).first()
+        g = self.db.query(ProgettoGiornaliero).filter(ProgettoGiornaliero.id == giornata_id).first()
         if not g:
             raise ValueError(f"Progetto giornaliero con ID {giornata_id} non trovato")
         # Blocco su progetto completato
-        ProgettoGiornalieroService._verifica_non_completato(g.progetto)
-        m = db.query(Materiale).filter(Materiale.id == materiale_id).first()
+        self._verifica_non_completato(g.progetto)
+        m = self.db.query(Materiale).filter(Materiale.id == materiale_id).first()
         if not m:
             raise ValueError(f"Materiale con ID {materiale_id} non trovato")
         mu = MaterialeUtilizzato(
@@ -542,82 +528,74 @@ class ProgettoGiornalieroService:
             progetto_id=g.progetto_id if assegna_anche_al_progetto else None,
             giornata_id=giornata_id
         )
-        db.add(mu)
-        db.commit()
-        db.refresh(mu)
+        self.db.add(mu)
+        self.db.commit()
+        self.db.refresh(mu)
         return mu
 
-    @staticmethod
-    def rimuovi_materiale_giornata(db: Session, materiale_usato_id: int) -> bool:
-        mu = db.query(MaterialeUtilizzato).filter(MaterialeUtilizzato.id == materiale_usato_id).first()
+    def rimuovi_materiale_giornata(self, materiale_usato_id: int) -> bool:
+        mu = self.db.query(MaterialeUtilizzato).filter(MaterialeUtilizzato.id == materiale_usato_id).first()
         if not mu:
             raise ValueError(f"MaterialeUsato con ID {materiale_usato_id} non trovato")
         # Blocco su progetto completato
-        ProgettoGiornalieroService._verifica_non_completato(mu.giornata.progetto if mu.giornata else None)
-        db.delete(mu)
-        db.commit()
+        self._verifica_non_completato(mu.giornata.progetto if mu.giornata else None)
+        self.db.delete(mu)
+        self.db.commit()
         return True
 
     # --- Allegati: Bolle e Buoni ---
-    @staticmethod
-    def aggiungi_bolla(db: Session, giornata_id: int, path: str) -> Bolla:
+    def aggiungi_bolla(self, giornata_id: int, path: str) -> Bolla:
         if not path:
             raise ValueError("Path bolla obbligatorio")
-        g = db.query(ProgettoGiornaliero).filter(ProgettoGiornaliero.id == giornata_id).first()
+        g = self.db.query(ProgettoGiornaliero).filter(ProgettoGiornaliero.id == giornata_id).first()
         if not g:
             raise ValueError(f"Progetto giornaliero con ID {giornata_id} non trovato")
         # Blocco su progetto completato
-        ProgettoGiornalieroService._verifica_non_completato(g.progetto)
+        self._verifica_non_completato(g.progetto)
         b = Bolla(path=path, giornata_id=giornata_id)
-        db.add(b)
-        db.commit()
-        db.refresh(b)
+        self.db.add(b)
+        self.db.commit()
+        self.db.refresh(b)
         return b
 
-    @staticmethod
-    def aggiungi_buono(db: Session, giornata_id: int, path: str) -> Buono:
+    def aggiungi_buono(self, giornata_id: int, path: str) -> Buono:
         if not path:
             raise ValueError("Path buono obbligatorio")
-        g = db.query(ProgettoGiornaliero).filter(ProgettoGiornaliero.id == giornata_id).first()
+        g = self.db.query(ProgettoGiornaliero).filter(ProgettoGiornaliero.id == giornata_id).first()
         if not g:
             raise ValueError(f"Progetto giornaliero con ID {giornata_id} non trovato")
         # Blocco su progetto completato
-        ProgettoGiornalieroService._verifica_non_completato(g.progetto)
+        self._verifica_non_completato(g.progetto)
         b = Buono(path=path, giornata_id=giornata_id)
-        db.add(b)
-        db.commit()
-        db.refresh(b)
+        self.db.add(b)
+        self.db.commit()
+        self.db.refresh(b)
         return b
 
-    @staticmethod
-    def get_progetto_giornaliero(db: Session, giornata_id: int) -> Optional[ProgettoGiornaliero]:
+    def get_progetto_giornaliero(self, giornata_id: int) -> Optional[ProgettoGiornaliero]:
         """Recupera un progetto giornaliero per ID"""
-        return db.query(ProgettoGiornaliero).filter(ProgettoGiornaliero.id == giornata_id).first()
+        return self.db.query(ProgettoGiornaliero).filter(ProgettoGiornaliero.id == giornata_id).first()
 
-    @staticmethod
-    def get_progetti_giornalieri_per_progetto(db: Session, progetto_id: int) -> List[ProgettoGiornaliero]:
+    def get_progetti_giornalieri_per_progetto(self, progetto_id: int) -> List[ProgettoGiornaliero]:
         """Recupera tutti i progetti giornalieri di un progetto"""
-        return db.query(ProgettoGiornaliero).filter(
+        return self.db.query(ProgettoGiornaliero).filter(
             ProgettoGiornaliero.progetto_id == progetto_id
         ).order_by(ProgettoGiornaliero.data.desc()).all()
 
-    @staticmethod
-    def get_progetti_giornalieri_per_data(db: Session, data: date) -> List[ProgettoGiornaliero]:
+    def get_progetti_giornalieri_per_data(self, data: date) -> List[ProgettoGiornaliero]:
         """Recupera tutti i progetti giornalieri per una specifica data"""
-        return db.query(ProgettoGiornaliero).filter(
+        return self.db.query(ProgettoGiornaliero).filter(
             ProgettoGiornaliero.data == data
         ).all()
 
-    @staticmethod
-    def get_lavori_operaio_per_data(db: Session, operaio_id: int, data: date) -> List[LavoroOperaio]:
+    def get_lavori_operaio_per_data(self, operaio_id: int, data: date) -> List[LavoroOperaio]:
         """Recupera tutti i lavori di un operaio in una specifica data"""
-        return db.query(LavoroOperaio).join(ProgettoGiornaliero).filter(
+        return self.db.query(LavoroOperaio).join(ProgettoGiornaliero).filter(
             LavoroOperaio.operaio_id == operaio_id,
             ProgettoGiornaliero.data == data
         ).order_by(LavoroOperaio.ora_inizio).all()
 
-    @staticmethod
-    def get_disponibilita_operaio(db: Session, operaio_id: int, data: date) -> List[Tuple[str, str]]:
+    def get_disponibilita_operaio(self, operaio_id: int, data: date) -> List[Tuple[str, str]]:
         """
         Restituisce gli slot orari in cui l'operaio è disponibile in una certa data.
         Assume giornata lavorativa 00:00-23:59
@@ -625,7 +603,7 @@ class ProgettoGiornalieroService:
         Returns:
             Lista di tuple (ora_inizio, ora_fine) degli slot disponibili
         """
-        lavori = ProgettoGiornalieroService.get_lavori_operaio_per_data(db, operaio_id, data)
+        lavori = self.get_lavori_operaio_per_data(operaio_id, data)
 
         if not lavori:
             return [("00:00", "23:59")]
@@ -634,8 +612,8 @@ class ProgettoGiornalieroService:
         intervalli_occupati = []
         for lavoro in lavori:
             if lavoro.ora_inizio and lavoro.ora_fine:
-                inizio = ProgettoGiornalieroService.converti_ora_str_a_minuti(lavoro.ora_inizio)
-                fine = ProgettoGiornalieroService.converti_ora_str_a_minuti(lavoro.ora_fine)
+                inizio = self.converti_ora_str_a_minuti(lavoro.ora_inizio)
+                fine = self.converti_ora_str_a_minuti(lavoro.ora_fine)
                 intervalli_occupati.append((inizio, fine))
 
         intervalli_occupati.sort()
@@ -662,8 +640,7 @@ class ProgettoGiornalieroService:
 
         return slot_disponibili if slot_disponibili else []
 
-    @staticmethod
-    def get_tot_ore_operaio_intervallo(db: Session, operaio_id: int, data_inizio: date, data_fine: date) -> float:
+    def get_tot_ore_operaio_intervallo(self, operaio_id: int, data_inizio: date, data_fine: date) -> float:
         """
         Calcola il totale delle ore lavorate da un operaio in un intervallo di date (inclusivo).
         Usa il campo LavoroOperaio.data impostato alla data della giornata.
@@ -673,7 +650,7 @@ class ProgettoGiornalieroService:
         if data_fine < data_inizio:
             raise ValueError("data_fine non può essere precedente a data_inizio")
 
-        lavori = db.query(LavoroOperaio).filter(
+        lavori = self.db.query(LavoroOperaio).filter(
             LavoroOperaio.operaio_id == operaio_id,
             LavoroOperaio.data >= data_inizio,
             LavoroOperaio.data <= data_fine
@@ -682,12 +659,11 @@ class ProgettoGiornalieroService:
         return round(sum(l.ore_lavorate for l in lavori), 2)
 
     # --- Navigazione: progetti e giornate per operaio ---
-    @staticmethod
-    def get_progetti_per_operaio(db: Session, operaio_id: int) -> List[Progetto]:
+    def get_progetti_per_operaio(self, operaio_id: int) -> List[Progetto]:
         """Restituisce l'elenco dei progetti a cui l'operaio ha partecipato (almeno un lavoro)."""
         # Join LavoroOperaio -> ProgettoGiornaliero -> Progetto e deduplica
         progetti = (
-            db.query(Progetto)
+            self.db.query(Progetto)
             .join(ProgettoGiornaliero, Progetto.id == ProgettoGiornaliero.progetto_id)
             .join(LavoroOperaio, LavoroOperaio.giornata_id == ProgettoGiornaliero.id)
             .filter(LavoroOperaio.operaio_id == operaio_id)
@@ -696,11 +672,10 @@ class ProgettoGiornalieroService:
         )
         return progetti
 
-    @staticmethod
-    def get_giornate_operaio_per_progetto(db: Session, operaio_id: int, progetto_id: int) -> List[ProgettoGiornaliero]:
+    def get_giornate_operaio_per_progetto(self, operaio_id: int, progetto_id: int) -> List[ProgettoGiornaliero]:
         """Restituisce le giornate (distinte) in cui l'operaio ha lavorato su un progetto."""
         giornate = (
-            db.query(ProgettoGiornaliero)
+            self.db.query(ProgettoGiornaliero)
             .join(LavoroOperaio, LavoroOperaio.giornata_id == ProgettoGiornaliero.id)
             .filter(
                 LavoroOperaio.operaio_id == operaio_id,
@@ -712,10 +687,9 @@ class ProgettoGiornalieroService:
         )
         return giornate
 
-    @staticmethod
-    def get_dettaglio_giornata(db: Session, giornata_id: int) -> ProgettoGiornaliero:
+    def get_dettaglio_giornata(self, giornata_id: int) -> ProgettoGiornaliero:
         """Ritorna la giornata con relazioni utili (lavori, materiali, allegati)."""
-        g = db.query(ProgettoGiornaliero).filter(ProgettoGiornaliero.id == giornata_id).first()
+        g = self.db.query(ProgettoGiornaliero).filter(ProgettoGiornaliero.id == giornata_id).first()
         if not g:
             raise ValueError(f"Progetto giornaliero con ID {giornata_id} non trovato")
         # Le relazioni sono lazy; qui ritorniamo l'oggetto e saranno accessibili

@@ -1,6 +1,6 @@
-# Gestionale Irrigazione (CLI)
+# Gestionale Irrigazione
 
-Sistema gestionale per aziende di irrigazione con interfaccia testuale interattiva: gestisce Clienti, Operai, Materiali, Progetti, giornate di lavoro, materiali utilizzati e allegati (bolle/buoni). Persistenza su SQLite tramite SQLAlchemy.
+Sistema gestionale per aziende di irrigazione con interfaccia testuale interattiva (CLI) e interfaccia web (Streamlit): gestisce Clienti, Operai, Materiali, Progetti, giornate di lavoro, materiali utilizzati e allegati (bolle/buoni). Persistenza su SQLite tramite SQLAlchemy.
 
 ## Requisiti
 - Python 3.10 o superiore (consigliato 3.11+)
@@ -19,15 +19,32 @@ pip install -r requirements.txt
 ```
 
 ## Avvio rapido
+
+### Interfaccia CLI (Command Line)
 ```bat
 python main.py
 ```
 Verrà mostrato un menu principale a sezioni: Clienti, Operai, Materiali, Progetti.
 
+### Interfaccia Web (Streamlit) 🆕
+```bat
+streamlit run streamlit_app.py
+```
+Si aprirà automaticamente il browser web con l'interfaccia grafica. Se non si apre automaticamente, naviga a `http://localhost:8501`
+
+**Vantaggi dell'interfaccia Streamlit:**
+- ✨ Interfaccia grafica moderna e intuitiva
+- 📊 Dashboard con statistiche in tempo reale
+- 🔍 Ricerca e filtri avanzati
+- 📋 Visualizzazione tabellare dei dati
+- ✏️ Form interattivi per inserimento e modifica
+- 💾 Gestione completa di tutte le funzionalità del sistema
+
 ## Struttura del progetto (principale)
 ```
 ProgettoIng/
 ├── main.py                     # Interfaccia CLI interattiva
+├── streamlit_app.py            # Interfaccia Web Streamlit 🆕
 ├── gestionale.py               # Facade: unifica i servizi
 ├── gestionale_irrigazione.db   # Database SQLite
 ├── entity/
@@ -109,6 +126,59 @@ Questa funzione riusa la logica esistente senza alterare il comportamento di mod
 
 5) Fatturazione di progetto
    - Progetti → Modifica progetto → Fatturazione: DF (da fatturare) o FA (fatturato, tipicamente quando completato)
+
+## Interfaccia Streamlit 🆕
+
+L'interfaccia web Streamlit offre un'esperienza utente moderna e intuitiva con le seguenti sezioni:
+
+### 🏠 Home
+- Dashboard con statistiche in tempo reale
+- Metriche rapide (clienti, operai, materiali, progetti)
+- Visualizzazione progetti recenti
+- Guida introduttiva al sistema
+
+### 👥 Gestione Clienti
+- **Elenco Clienti**: Visualizzazione tabellare con ricerca
+- **Aggiungi Cliente**: Form interattivo con validazione
+- **Modifica Cliente**: Selezione e modifica dati esistenti
+- **Elimina Cliente**: Eliminazione con conferma
+
+### 👷 Gestione Operai
+- **Elenco Operai**: Lista completa con conteggio lavori
+- **Aggiungi Operaio**: Inserimento nuovi operai
+- **Modifica Operaio**: Aggiornamento dati
+- **Elimina Operaio**: Rimozione con conferma
+
+### 📦 Gestione Materiali
+- **Elenco Materiali**: Catalogo con prezzi
+- **Aggiungi Materiale**: Creazione nuovi materiali
+- **Modifica Materiale**: Aggiornamento prezzi e descrizioni
+- **Elimina Materiale**: Rimozione materiali
+
+### 📋 Gestione Progetti
+- **Elenco Progetti**: Vista completa con filtri per stato
+- **Nuovo Progetto**: Creazione progetto con associazione cliente
+- **Modifica Progetto**: Aggiornamento dettagli, date, stato fatturazione
+- **Dettaglio Progetto**: Vista completa con materiali e giornate
+- **Elimina Progetto**: Rimozione con dati associati
+
+### 📅 Gestione Giornate di Lavoro
+- **Elenco Giornate**: Visualizzazione per progetto
+- **Nuova Giornata**: Creazione giornata di lavoro
+- **Aggiungi Lavoro**: Registrazione ore operai con controllo sovrapposizioni
+- **Aggiungi Materiale**: Assegnazione materiali a giornata
+- **Dettaglio Giornata**: Vista completa con totali ore e costi
+
+### Screenshots
+
+#### Home Page
+![Home Page](https://github.com/user-attachments/assets/45ac9312-7b3b-4493-8ae0-3b5b47162e85)
+
+#### Gestione Clienti
+![Gestione Clienti](https://github.com/user-attachments/assets/19f0fb13-56a6-4123-8065-356165a85a95)
+
+#### Gestione Progetti
+![Gestione Progetti](https://github.com/user-attachments/assets/46ec7d2d-4447-40ba-ae10-e2ea58c0ee6c)
 
 ## Note e vincoli
 - Nomi/cognomi/materiali normalizzati in MAIUSCOLO per ricerche e duplicati.

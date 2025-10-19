@@ -156,7 +156,7 @@ if current_page == "home":
                 "Data Inizio": p.data_inizio or "Non definita",
                 "Codice Fatt.": p.codice or "N/A"
             })
-        st.dataframe(progetti_df_data, use_container_width=True)
+        st.dataframe(progetti_df_data, width='stretch')
     else:
         st.info("Nessun progetto presente. Crea il tuo primo progetto!")
 
@@ -188,7 +188,7 @@ elif current_page == "clienti":
                     "Descrizione": c.descrizione or "N/A",
                     "N° Progetti": len(c.progetti)
                 })
-            st.dataframe(clienti_data, use_container_width=True)
+            st.dataframe(clienti_data, width='stretch')
             st.success(f"✅ Trovati {len(clienti)} clienti")
         else:
             st.warning("⚠️ Nessun cliente trovato")
@@ -330,7 +330,7 @@ elif current_page == "operai":
                     "Note": o.note or "N/A",
                     "N° Lavori": len(o.lavori)
                 })
-            st.dataframe(operai_data, use_container_width=True)
+            st.dataframe(operai_data, width='stretch')
             st.success(f"✅ Trovati {len(operai)} operai")
         else:
             st.warning("⚠️ Nessun operaio trovato")
@@ -468,7 +468,7 @@ elif current_page == "materiali":
                     "Prezzo Unitario (€)": f"{m.prezzo_unitario:.2f}",
                     "Descrizione": m.descrizione or "N/A"
                 })
-            st.dataframe(materiali_data, use_container_width=True)
+            st.dataframe(materiali_data, width='stretch')
             st.success(f"✅ Trovati {len(materiali)} materiali")
         else:
             st.warning("⚠️ Nessun materiale trovato")
@@ -600,7 +600,7 @@ elif current_page == "progetti":
                     "Prezzo (€)": f"{prezzo:.2f}",
                     "Data Inizio": str(p.data_inizio) if p.data_inizio else "N/A"
                 })
-            st.dataframe(progetti_data, use_container_width=True)
+            st.dataframe(progetti_data, width='stretch')
             st.success(f"✅ Trovati {len(progetti)} progetti")
         else:
             st.warning("⚠️ Nessun progetto trovato")
@@ -754,7 +754,7 @@ elif current_page == "progetti":
                             "Prezzo Unitario (€)": f"{mu.materiale.prezzo_unitario:.2f}",
                             "Totale (€)": f"{mu.get_prezzo_totale():.2f}"
                         })
-                    st.dataframe(mat_data, use_container_width=True)
+                    st.dataframe(mat_data, width='stretch')
                 else:
                     st.info("Nessun materiale utilizzato")
                 
@@ -771,7 +771,7 @@ elif current_page == "progetti":
                             "N° Materiali": len(g.materiali_usati),
                             "Allegati": len(g.bolle) + len(g.buoni)
                         })
-                    st.dataframe(giornate_data, use_container_width=True)
+                    st.dataframe(giornate_data, width='stretch')
                 else:
                     st.info("Nessuna giornata di lavoro registrata")
         else:
@@ -842,7 +842,7 @@ elif current_page == "giornate":
                         "Bolle": len(g.bolle),
                         "Buoni": len(g.buoni)
                     })
-                st.dataframe(giornate_data, use_container_width=True)
+                st.dataframe(giornate_data, width='stretch')
                 st.success(f"✅ Trovate {len(giornate)} giornate")
             else:
                 st.warning("⚠️ Nessuna giornata trovata")
@@ -1036,8 +1036,8 @@ elif current_page == "giornate":
                                         "Mezzo": l['mezzo'],
                                         "Descrizione": l['descrizione']
                                     })
-                                st.dataframe(lavori_data, use_container_width=True)
-                                
+                                st.dataframe(lavori_data, width='stretch')
+
                                 # Totale ore
                                 totale_ore = sum(l['ore'] for l in dettaglio['lavori'])
                                 st.metric("Totale Ore Lavorate", f"{totale_ore:.2f}")
@@ -1055,8 +1055,8 @@ elif current_page == "giornate":
                                         "Prezzo Unit. (€)": f"{m['prezzo_unitario']:.2f}",
                                         "Totale (€)": f"{m['prezzo_totale']:.2f}"
                                     })
-                                st.dataframe(mat_data, use_container_width=True)
-                                
+                                st.dataframe(mat_data, width='stretch')
+
                                 # Totale materiali
                                 totale_materiali = sum(m['prezzo_totale'] for m in dettaglio['materiali'])
                                 st.metric("Totale Costo Materiali", f"€ {totale_materiali:.2f}")
